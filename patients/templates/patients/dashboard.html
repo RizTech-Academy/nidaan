@@ -1,0 +1,15 @@
+{% extends "patients/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p>{{ totals.booked }} booked, {{ totals.done }} done, ₹{{ totals.revenue }} collected,
+   {{ totals.pending_reports }} reports waiting for a result.</p>
+<table>
+  <thead><tr><th>Doctor</th><th>Appointments</th><th>Revenue</th></tr></thead>
+  <tbody>
+  {% for d in per_doctor %}
+    <tr><td>{{ d }}</td><td>{{ d.appointment_count }}</td><td>₹{{ d.revenue }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

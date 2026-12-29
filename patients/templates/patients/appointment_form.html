@@ -1,0 +1,6 @@
+{% extends "patients/base.html" %}
+{% block title %}Book an appointment{% endblock %}
+{% block content %}
+<h1>Book an appointment</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Book</button></form>
+{% endblock %}

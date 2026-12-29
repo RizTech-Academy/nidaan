@@ -1,13 +1,20 @@
 {% extends "patients/base.html" %}
 {% block title %}Patients{% endblock %}
 {% block content %}
-<h1>Patients in {{ city }}</h1>
+<h1>Patients{% if city %} in {{ city }}{% endif %}</h1>
+<form method="get">
+  <label>Name or phone <input name="q" value="{{ search }}"></label>
+  <label>City <input name="city" value="{{ city }}"></label>
+  <button>Search</button>
+</form>
 <ul>
 {% for p in patients %}
-  <li>{{ p.name }} — {{ p.phone }}</li>
+  <li><a href="{% url 'patient_detail' p.pk %}">{{ p.name }}</a> — {{ p.phone }}</li>
 {% empty %}
-  <li>No patients yet.</li>
+  <li>No patients found.</li>
 {% endfor %}
 </ul>
-<p>Total: {{ patients|length }}</p>
+<p>Total: {{ patients.paginator.count }}</p>
+{% include "patients/_pages.html" with page=patients %}
+{% if perms.patients.add_patient %}<p><a href="{% url 'patient_create' %}">Add a patient</a></p>{% endif %}
 {% endblock %}

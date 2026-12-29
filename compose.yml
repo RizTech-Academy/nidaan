@@ -1,0 +1,65 @@
+# The whole stack on your own machine: docker compose up --build
+# DEBUG is on and the password is a sample, so this file is for development only.
+x-app: &app
+  build: .
+  environment: &app-env
+    DJANGO_DEBUG: "True"
+    DJANGO_SECRET_KEY: dev-only-change-me
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+    DATABASE_URL: postgres://nidaan:dev-only-password@db:5432/nidaan
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - media:/data/media
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: nidaan
+      POSTGRES_USER: nidaan
+      POSTGRES_PASSWORD: dev-only-password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nidaan"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+
+  migrate:
+    <<: *app
+    command: python manage.py migrate
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: celery -A config worker --loglevel INFO
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+
+  beat:
+    <<: *app
+    command: celery -A config beat --loglevel INFO --schedule /tmp/celerybeat-schedule
+    depends_on:
+      redis:
+        condition: service_started
+
+volumes:
+  pgdata:
+  media:

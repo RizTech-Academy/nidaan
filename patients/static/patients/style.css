@@ -1,0 +1,9 @@
+body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0; color: #1b1b1b; }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; padding: 0.75rem 1rem; background: #e8f1ef; }
+main { max-width: 60rem; padding: 1rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ccc; }
+td form { display: inline; }
+.msg { padding: 0.5rem 0.75rem; background: #e5f4e3; }
+.msg.error, .errorlist { color: #a30000; }
+.msg.error { background: #fdeaea; }
