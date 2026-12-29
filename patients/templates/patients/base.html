@@ -1,8 +1,23 @@
-<!doctype html>
-<html>
-<head><title>{% block title %}Nidaan{% endblock %}</title></head>
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Nidaan{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'patients/style.css' %}">
+</head>
 <body>
-  {% for message in messages %}<p class="msg">{{ message }}</p>{% endfor %}
-  {% block content %}{% endblock %}
+  {% if user.is_authenticated %}
+  <nav aria-label="Main">
+    {% if perms.patients.view_payment %}<a href="{% url 'dashboard' %}">Dashboard</a>{% endif %}
+    {% if perms.patients.view_patient %}<a href="{% url 'patient_list' %}">Patients</a>{% endif %}
+    {% if perms.patients.view_appointment %}<a href="{% url 'appointment_list' %}">Appointments</a>{% endif %}
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Log out</button></form>
+  </nav>
+  {% endif %}
+  <main>
+    {% for message in messages %}<p class="msg {{ message.tags }}">{{ message }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
 </body>
 </html>

@@ -1,0 +1,30 @@
+{% extends "patients/base.html" %}
+{% block title %}{{ patient.name }}{% endblock %}
+{% block content %}
+<h1>{{ patient.name }}</h1>
+<p>{{ patient.phone }}, {{ patient.city }}</p>
+
+{% if perms.patients.view_appointment %}
+<h2>Appointments</h2>
+<ul>
+{% for a in appointments %}
+  <li>{{ a.scheduled_for|date:"d M Y, H:i" }} with {{ a.doctor }}: {{ a.get_status_display }}</li>
+{% empty %}
+  <li>No appointments.</li>
+{% endfor %}
+</ul>
+{% endif %}
+
+{% if perms.patients.view_testreport %}
+<h2>Test reports</h2>
+<ul>
+{% for r in reports %}
+  <li>{{ r.test_name }}: {{ r.result|default:"waiting for the result" }}
+    {% if r.scan %}<a href="{% url 'report_download' r.pk %}">Download the scan</a>{% endif %}</li>
+{% empty %}
+  <li>No reports.</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if perms.patients.add_testreport %}<p><a href="{% url 'report_create' patient.pk %}">Record a report</a></p>{% endif %}
+{% endblock %}

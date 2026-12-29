@@ -6,7 +6,7 @@ from .models import Appointment, Patient, TestReport
 class PatientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
-        fields = ["id", "name", "phone", "city"]
+        fields = ["id", "name", "phone", "email", "city"]
 
     def validate_phone(self, value):
         digits = value.lstrip("+").replace(" ", "")
@@ -26,6 +26,12 @@ class AppointmentSerializer(serializers.ModelSerializer):
 
 
 class TestReportSerializer(serializers.ModelSerializer):
+    # Says whether there is a scan, and never gives out the file's storage path.
+    has_scan = serializers.SerializerMethodField()
+
     class Meta:
         model = TestReport
-        fields = ["id", "patient", "test_name", "result", "reported_at"]
+        fields = ["id", "patient", "test_name", "result", "has_scan", "reported_at"]
+
+    def get_has_scan(self, report) -> bool:
+        return bool(report.scan)

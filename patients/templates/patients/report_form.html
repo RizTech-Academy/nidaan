@@ -1,0 +1,6 @@
+{% extends "patients/base.html" %}
+{% block title %}Record a test report{% endblock %}
+{% block content %}
+<h1>Test report for {{ patient.name }}</h1>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button>Save</button></form>
+{% endblock %}

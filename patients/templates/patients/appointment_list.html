@@ -1,0 +1,29 @@
+{% extends "patients/base.html" %}
+{% block title %}Appointments{% endblock %}
+{% block content %}
+<h1>Appointments</h1>
+{% if perms.patients.add_appointment %}<p><a href="{% url 'appointment_create' %}">Book an appointment</a></p>{% endif %}
+<table>
+  <thead><tr><th>When</th><th>Patient</th><th>Doctor</th><th>Status</th><th>Fee</th><th>Action</th></tr></thead>
+  <tbody>
+  {% for a in appointments %}
+    <tr>
+      <td>{{ a.scheduled_for|date:"d M Y, H:i" }}</td>
+      <td>{{ a.patient.name }}</td>
+      <td>{{ a.doctor }}</td>
+      <td>{{ a.get_status_display }}</td>
+      <td>₹{{ a.fee }}</td>
+      <td>
+        {% if a.status == "booked" and perms.patients.change_appointment %}
+        <form method="post" action="{% url 'appointment_complete' a.pk %}">{% csrf_token %}<button>Complete</button></form>
+        <form method="post" action="{% url 'appointment_cancel' a.pk %}">{% csrf_token %}<button>Cancel</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6">No appointments yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% include "patients/_pages.html" with page=appointments %}
+{% endblock %}

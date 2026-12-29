@@ -7,7 +7,20 @@ course, module "The ORM in Depth" and the capstone.
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models, transaction
+
+MAX_SCAN_BYTES = 10 * 1024 * 1024
+
+
+class NotBookedError(Exception):
+    """Raised when an appointment that is already done or cancelled is changed again."""
+
+
+def validate_scan_size(file):
+    if file.size > MAX_SCAN_BYTES:
+        raise ValidationError("The scan must be 10 MB or smaller.")
 
 
 class Doctor(models.Model):
@@ -29,6 +42,7 @@ class Patient(models.Model):
     )
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=15)          # CharField, not integer: leading zeros, +91
+    email = models.EmailField(blank=True)            # for reminders; many patients have none
     city = models.CharField(max_length=60)
     date_of_birth = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -48,8 +62,10 @@ class AppointmentQuerySet(models.QuerySet):
         return self.filter(patient__city=city)
 
     def visible_to(self, user):
-        """Object-level scoping: staff see everything, a patient sees only their own."""
-        if user.is_staff:
+        """Staff with the permission see everything; anybody else sees only their own."""
+        if not user.is_authenticated:
+            return self.none()
+        if user.is_staff and user.has_perm("patients.view_appointment"):
             return self
         return self.filter(patient__user=user)
 
@@ -65,13 +81,20 @@ class Appointment(models.Model):
     scheduled_for = models.DateTimeField()
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.BOOKED)
     fee = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0"))
+    # When the reminder went out, so that a second run of the job does not send another.
+    reminder_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = AppointmentQuerySet.as_manager()
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=models.Q(fee__gte=0), name="fee_non_negative"),
-            models.UniqueConstraint(fields=["doctor", "scheduled_for"], name="no_double_booking"),
+            # A cancelled appointment frees its slot, so it is left out of the rule.
+            models.UniqueConstraint(
+                fields=["doctor", "scheduled_for"],
+                condition=~models.Q(status="cancelled"),
+                name="no_double_booking",
+            ),
         ]
 
     def __str__(self):
@@ -80,15 +103,45 @@ class Appointment(models.Model):
     def _fee_for_patient(self):
         base = self.doctor.standard_fee
         completed = self.patient.appointments.filter(status=self.Status.DONE).count()
-        return base * Decimal("0.9") if completed >= 5 else base   # loyalty discount
+        if completed >= 5:                                        # loyalty discount
+            return (base * Decimal("0.9")).quantize(Decimal("0.01"))
+        return base
+
+    def _lock_booked(self):
+        """Lock this row and re-read it. Call inside a transaction."""
+        self.refresh_from_db(from_queryset=Appointment.objects.select_for_update())
+        if self.status != self.Status.BOOKED:
+            raise NotBookedError(f"This appointment is already {self.get_status_display().lower()}.")
 
     def complete(self):
-        """Mark done, set the fee, and record the payment — atomically."""
+        """Mark done, set the fee, and record the payment — all together, and only once."""
         with transaction.atomic():
+            self._lock_booked()
             self.status = self.Status.DONE
             self.fee = self._fee_for_patient()
-            self.save()
-            Payment.objects.create(appointment=self, amount=self.fee)
+            self.save(update_fields=["status", "fee"])
+            return Payment.objects.create(appointment=self, amount=self.fee)
+
+    def cancel(self):
+        """Cancel a booked appointment, which frees the doctor's slot."""
+        with transaction.atomic():
+            self._lock_booked()
+            self.status = self.Status.CANCELLED
+            self.save(update_fields=["status"])
+
+
+class TestReportQuerySet(models.QuerySet):
+    def pending(self):
+        """Tests recorded but still waiting for a result."""
+        return self.filter(result="")
+
+    def visible_to(self, user):
+        """Same rule as appointments, with the permission for reports."""
+        if not user.is_authenticated:
+            return self.none()
+        if user.is_staff and user.has_perm("patients.view_testreport"):
+            return self
+        return self.filter(patient__user=user)
 
 
 class TestReport(models.Model):
@@ -99,8 +152,13 @@ class TestReport(models.Model):
     )
     test_name = models.CharField(max_length=120)
     result = models.TextField(blank=True)
-    scan = models.FileField(upload_to="reports/%Y/%m/", blank=True)
+    scan = models.FileField(
+        upload_to="reports/%Y/%m/", blank=True,
+        validators=[FileExtensionValidator(["pdf", "png", "jpg", "jpeg"]), validate_scan_size],
+    )
     reported_at = models.DateTimeField(auto_now_add=True)
+
+    objects = TestReportQuerySet.as_manager()
 
     def __str__(self):
         return f"{self.test_name} for {self.patient}"
